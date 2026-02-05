@@ -41,7 +41,9 @@ function StatusPill({ status }: { status: RequestStatus }) {
 export default function App() {
   // ---- Create Project form ----
   const [projectName, setProjectName] = useState("Test Project");
-  const [questionnaireUri, setQuestionnaireUri] = useState("data/ILPA_Due_Diligence_Questionnaire_v1.2.pdf");
+  const [evaluating, setEvaluating] = useState(false);
+  const [evalResult, setEvalResult] = useState<any>(null);
+const [questionnaireUri, setQuestionnaireUri] = useState("data/ILPA_Due_Diligence_Questionnaire_v1.2.pdf");
 
   // ---- Index Document form ----
   const [docFilename, setDocFilename] = useState("sample.pdf");
@@ -69,6 +71,12 @@ export default function App() {
   const [loadingStatus, setLoadingStatus] = useState(false);
   const [generatingOne, setGeneratingOne] = useState(false);
 
+  const [updatingProject, setUpdatingProject] = useState(false);
+const [updateName, setUpdateName] = useState("");
+const [updateQuestionnaireUri, setUpdateQuestionnaireUri] = useState("");
+
+
+
   const [poll, setPoll] = useState<PollState | null>(null);
   const intervalRef = useRef<number | null>(null);
 
@@ -90,6 +98,11 @@ export default function App() {
           if (poll?.label === "create-project" && info.status === "SUCCEEDED" && info.result?.project_id) {
             setProjectId(String(info.result.project_id));
           }
+          if (poll?.label === "update-project" && info.status === "SUCCEEDED") {
+            await handleFetchProjectInfo();
+            await handleFetchProjectStatus();
+          }
+          
 
         
         }
@@ -151,6 +164,34 @@ export default function App() {
     }
   }
 
+  async function handleUpdateProject() {
+    setUpdatingProject(true);
+    setPoll(null);
+  
+    try {
+      const { request_id } = await fetch("http://127.0.0.1:8000/update-project-async", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          project_id: projectId.trim(),
+          name: updateName.trim() || null,
+          questionnaire_uri: updateQuestionnaireUri.trim() || null,
+          config: null,
+        }),
+      }).then(async (r) => {
+        if (!r.ok) throw new Error(await r.text());
+        return r.json();
+      });
+  
+      setPoll({ requestId: request_id, label: "update-project" });
+    } catch (e: any) {
+      setPoll({ requestId: "", error: e?.message ?? "Failed to update project" });
+    } finally {
+      setUpdatingProject(false);
+    }
+  }
+  
+
   async function handleIndexDocument() {
     setIndexing(true);
     setPoll(null);
@@ -200,7 +241,29 @@ export default function App() {
   }
   
 
-  async function handleGenerateSingleAnswer() {
+  
+  async function handleEvaluateProject() {
+    setEvaluating(true);
+    try {
+      const res = await fetch("http://127.0.0.1:8000/evaluate-project", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ project_id: projectId.trim() }),
+      });
+      if (!res.ok) {
+        const t = await res.text();
+        throw new Error(t || "Failed to evaluate project");
+      }
+      const data = await res.json();
+      setEvalResult(data);
+    } catch (e: any) {
+      setEvalResult({ error: e?.message ?? "Failed to evaluate project" });
+    } finally {
+      setEvaluating(false);
+    }
+  }
+
+async function handleGenerateSingleAnswer() {
     setGeneratingOne(true);
     setPoll(null);
     try {
@@ -246,6 +309,8 @@ export default function App() {
   }
 
   const asyncStatus = poll?.info?.status;
+  const evalByQid = new Map((evalResult?.per_question ?? []).map((r: any) => [r.question_id, r]));
+
 
   return (
     <main style={{ maxWidth: 980, margin: "40px auto", padding: "0 16px", fontFamily: "system-ui" }}>
@@ -401,6 +466,51 @@ export default function App() {
               {loadingStatus ? "Loading..." : "Fetch Project Status"}
             </button>
           </div>
+          <div style={{ marginTop: 12, padding: 12, border: "1px solid #eee", borderRadius: 10, background: "#fafafa" }}>
+  <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 8 }}>Update Project (Async)</div>
+
+  <div style={{ display: "grid", gap: 10 }}>
+    <label style={{ display: "grid", gap: 6 }}>
+      <span style={{ fontSize: 12, fontWeight: 600 }}>New name (optional)</span>
+      <input
+        value={updateName}
+        onChange={(e) => setUpdateName(e.target.value)}
+        style={{ padding: 10, border: "1px solid #ddd", borderRadius: 8 }}
+        placeholder="e.g., P1-renamed"
+      />
+    </label>
+
+    <label style={{ display: "grid", gap: 6 }}>
+      <span style={{ fontSize: 12, fontWeight: 600 }}>New questionnaire_uri (optional)</span>
+      <input
+        value={updateQuestionnaireUri}
+        onChange={(e) => setUpdateQuestionnaireUri(e.target.value)}
+        style={{ padding: 10, border: "1px solid #ddd", borderRadius: 8 }}
+        placeholder="e.g., data/ILPA_Due_Diligence_Questionnaire_v1.2.pdf"
+      />
+    </label>
+
+    <button
+      onClick={handleUpdateProject}
+      disabled={updatingProject || !projectId.trim()}
+      style={{
+        padding: "10px 12px",
+        borderRadius: 10,
+        border: "1px solid #111",
+        background: updatingProject || !projectId.trim() ? "#eee" : "#111",
+        color: updatingProject || !projectId.trim() ? "#333" : "#fff",
+        cursor: updatingProject || !projectId.trim() ? "not-allowed" : "pointer",
+        fontWeight: 600,
+      }}
+    >
+      {updatingProject ? "Updating..." : "Update Project (Async)"}
+    </button>
+
+    <div style={{ fontSize: 12, color: "#666" }}>
+      Uses <code>/update-project-async</code>. Check the “Async Request Status (Polling)” panel for result.
+    </div>
+  </div>
+</div>
 
           {projErr && (
             <p style={{ marginTop: 8, color: "crimson" }}>
@@ -492,6 +602,7 @@ export default function App() {
           >
             {loadingInfo ? "Loading..." : "Refresh Project Info"}
           </button>
+
         </div>
       </section>
 
@@ -515,9 +626,51 @@ export default function App() {
         )}
       </section>
 
+      <section>
+      <h2 style={{ fontSize: 16, fontWeight: 700 }}>6) Evaluation (AI vs Human)</h2>
+
+<div style={{ marginTop: 12 }}>
+      <button onClick={handleEvaluateProject} disabled={evaluating || !projectId.trim()}
+                 style={{
+                  padding: "10px 12px",
+                  borderRadius: 10,
+                  border: "1px solid #111",
+                  background: indexing ? "#eee" : "#111",
+                  color: indexing ? "#333" : "#fff",
+                  cursor: indexing ? "not-allowed" : "pointer",
+                  fontWeight: 600,
+                }}>
+          {evaluating ? "Evaluating..." : "Evaluate (AI vs Human)"}
+        </button>
+
+        {evalResult?.error && (
+          <div style={{ marginTop: 8, color: "crimson" }}>
+            {String(evalResult.error)}
+          </div>
+        )}
+
+        {evalResult?.aggregate_score !== undefined && (
+          <div style={{ marginTop: 8 }}>
+            <div><b>Aggregate score:</b> {evalResult.aggregate_score}</div>
+            <div style={{ marginTop: 8 }}>
+              <b>Per-question comparison:</b>
+              <div style={{ maxHeight: 260, overflow: "auto", border: "1px solid #eee", padding: 8, marginTop: 6 }}>
+                {(evalResult.per_question || []).map((r: any) => (
+                  <div key={r.question_id} style={{ padding: "6px 0", borderBottom: "1px solid #f3f3f3" }}>
+                    <div><b>{r.question_id}</b> — score: {r.score}</div>
+                    <div style={{ fontSize: 12, opacity: 0.85 }}>{r.explanation}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+        </div>
+      </section>
+
       {/* 6) Async Request Status */}
       
-      <ProjectPanel projectId={projectId} onProjectIdChange={setProjectId} />
+  
 <section style={{ marginTop: 16, padding: 16, border: "1px solid #eee", borderRadius: 12 }}>
         <h2 style={{ fontSize: 16, fontWeight: 700 }}>6) Async Request Status (Polling)</h2>
 
@@ -558,3 +711,5 @@ export default function App() {
     </main>
   );
 }
+
+{/* Evaluate block could not be auto-placed; add manually near controls. */}

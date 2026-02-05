@@ -144,6 +144,8 @@ export type UpdateAnswerPayload = {
   question_id: string;
   status: "CONFIRMED" | "REJECTED" | "MANUAL_UPDATED" | "MISSING_DATA";
   manual_answer_text?: string | null;
+  manual_citations?: any[] | null;
+
 };
 
 export async function updateAnswer(payload: UpdateAnswerPayload): Promise<{ ok: boolean }> {

@@ -110,7 +110,8 @@ export default function ProjectPanel({ projectId, onProjectIdChange }: Props) {
     if (!genRequestId) return;
 
     async function tick() {
-      const r = await getRequestStatus(genRequestId);
+      if (!genRequestId) return;
+      const r = await getRequestStatus(genRequestId as string);
       setGenReqInfo(r);
 
       if (r.status === "SUCCEEDED") {

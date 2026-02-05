@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { updateAnswer, type UpdateAnswerStatus } from "../lib/api";
+import { updateAnswer } from "../lib/api";
 
 type Question = {
   question_id: string;
@@ -23,6 +23,13 @@ type Props = {
   answersByQuestionId: Record<string, AnswerRow | undefined>;
   onSaved?: () => void;
 };
+type UpdateAnswerStatus =
+  | "GENERATED"
+  | "CONFIRMED"
+  | "REJECTED"
+  | "MANUAL_UPDATED"
+  | "MISSING_DATA";
+
 
 const STATUSES: UpdateAnswerStatus[] = ["CONFIRMED", "REJECTED", "MANUAL_UPDATED", "MISSING_DATA"];
 
@@ -42,18 +49,37 @@ export default function QuestionReviewTable({ projectId, questions, answersByQue
 
     try {
       const current = answersByQuestionId[questionId];
-      const status = draftStatus[questionId] ?? ((current?.status as UpdateAnswerStatus) || "CONFIRMED");
-      const manual = draftManual[questionId] ?? (current?.manual_answer_text ?? "");
+      const rawStatus: UpdateAnswerStatus =
+      draftStatus[questionId] ??
+      ((current?.status as UpdateAnswerStatus) || "CONFIRMED");
+    
+    const manual = draftManual[questionId] ?? (current?.manual_answer_text ?? "");
+    
+    // if manual text exists (or changed), force MANUAL_UPDATED
+    const hasManual = manual.trim().length > 0;
+    
+    const status: UpdateAnswerStatus = hasManual ? "MANUAL_UPDATED" : rawStatus;
 
       const res = await updateAnswer({
         project_id: projectId,
         question_id: questionId,
-        status,
+        status: status === "GENERATED" ? "CONFIRMED" : status,
         manual_answer_text: manual,
         manual_citations: null,
       });
 
       setMsg((p) => ({ ...p, [questionId]: res.ok ? "Saved." : "Save failed." }));
+      setDraftManual((p) => {
+        const copy = { ...p };
+        delete copy[questionId];
+        return copy;
+      });
+      setDraftStatus((p) => {
+        const copy = { ...p };
+        delete copy[questionId];
+        return copy;
+      });
+      
       onSaved?.();
     } catch (e: any) {
       setMsg((p) => ({ ...p, [questionId]: e?.message ?? "Save failed." }));
@@ -75,9 +101,11 @@ export default function QuestionReviewTable({ projectId, questions, answersByQue
           draftStatus[q.question_id] ??
           ((a?.status as UpdateAnswerStatus) || "CONFIRMED");
 
-        const manualValue =
+          
+          const manualValue =
           draftManual[q.question_id] ??
-          (a?.manual_answer_text ?? (aiText ? aiText : ""));
+          (a?.manual_answer_text ?? "");
+        
 
         return (
           <div key={q.question_id} style={{ border: "1px solid #eee", borderRadius: 12, padding: 12 }}>

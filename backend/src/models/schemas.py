@@ -53,6 +53,14 @@ class CreateProjectRequest(BaseModel):
     config: Dict[str, Any] = Field(default_factory=dict)
 
 
+class UpdateProjectRequest(BaseModel):
+    project_id: str
+    name: str | None = None
+    questionnaire_uri: str | None = None
+    scope: ProjectScope | None = None
+    config: dict | None = None
+
+
 class IndexDocumentRequest(BaseModel):
     filename: str
     storage_uri: str

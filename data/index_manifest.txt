@@ -1,0 +1,2 @@
+data/20260110_MiniMax_Industry_Report.pdf
+data/20260110_MiniMax_Global_Offering_Prospectus.pdf

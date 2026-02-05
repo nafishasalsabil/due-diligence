@@ -2,8 +2,17 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.api.routes import router
+from src.storage.repo import Repo
+from src.storage.memory_store import STORE
 
 app = FastAPI(title="Questionnaire Agent API")
+
+# ---- in-memory state (minimal demo wiring)
+app.state.repo = Repo()
+# attach the indexing engine (built on STORE) so answers/indexing can retrieve
+app.state.repo.index = STORE.index
+# keep STORE accessible if any endpoints still use it
+app.state.store = STORE
 
 app.add_middleware(
     CORSMiddleware,

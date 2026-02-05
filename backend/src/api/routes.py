@@ -79,7 +79,7 @@ def generate_all_answers(payload: GenerateAllAnswersRequest) -> AsyncResponse:
             qtext = next((q.text for q in proj.questions if q.question_id == ans.question_id), ans.question_id)
             hits = STORE.index.search(qtext, top_k=3)
 
-            if not hits or hits[0][1] <= 0.01:
+            if not hits:
                 ans.ai_is_answerable = False
                 ans.ai_confidence = 0.05
                 ans.ai_answer_text = "Not enough information found in indexed documents."
@@ -114,7 +114,7 @@ def generate_single_answer(payload: GenerateSingleAnswerRequest):
     qtext = next((q.text for q in proj.questions if q.question_id == payload.question_id), payload.question_id)
     hits = STORE.index.search(qtext, top_k=3)
 
-    if not hits or hits[0][1] <= 0.01:
+    if not hits:
         target.ai_is_answerable = False
         target.ai_confidence = 0.05
         target.ai_answer_text = "Not enough information found in indexed documents."
@@ -151,3 +151,8 @@ def update_answer(payload: UpdateAnswerRequest):
         return {"ok": True}
     except KeyError:
         raise HTTPException(status_code=404, detail="project_id not found")
+
+# ---- debug (temporary) ----
+@router.get("/debug-index")
+def debug_index():
+    return {"docs": len(STORE.index.docs), "chunks": len(getattr(STORE.index, "_chunk_lookup", []))}

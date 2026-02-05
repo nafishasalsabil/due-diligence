@@ -172,16 +172,33 @@ export default function App() {
   async function handleGenerateAllAnswers() {
     setGeneratingAll(true);
     setPoll(null);
-
+  
     try {
       const { request_id } = await generateAllAnswers({ project_id: projectId.trim() });
-      setPoll({ requestId: request_id, label: "generate-all-answers" });
+  
+      // poll until done
+      while (true) {
+        const r = await getRequestStatus(request_id);
+  
+        if (r.status === "SUCCEEDED") {
+          await handleFetchProjectInfo(); // <-- this is the missing refresh
+          setPoll(null);
+          break;
+        }
+  
+        if (r.status === "FAILED") {
+          throw new Error(r.error ?? "Failed to generate all answers");
+        }
+  
+        await new Promise((res) => setTimeout(res, 800));
+      }
     } catch (e: any) {
       setPoll({ requestId: "", error: e?.message ?? "Failed to generate all answers" });
     } finally {
       setGeneratingAll(false);
     }
   }
+  
 
   async function handleGenerateSingleAnswer() {
     setGeneratingOne(true);
